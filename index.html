@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f7fb" />
+    <meta
+      name="description"
+      content="A clean, personal weather dashboard for the places you care about."
+    />
+    <title>Skyline — Weather, at a glance</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div class="app-shell">
+        <aside class="sidebar" :class="{ 'sidebar-open': menuOpen }">
+          <a class="brand" href="#" @click.prevent="selectPage('today')">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <path d="M16 3.5v4M16 24.5v4M3.5 16h4m17 0h4M7.16 7.16l2.83 2.83m12.02 12.02 2.83 2.83m0-17.68-2.83 2.83M9.99 22.01l-2.83 2.83" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                <circle cx="16" cy="16" r="6" fill="currentColor" />
+              </svg>
+            </span>
+            <span>skyline<span class="brand-period">.</span></span>
+          </a>
+
+          <div class="sidebar-label">MENU</div>
+          <nav class="main-nav" aria-label="Main navigation">
+            <button
+              v-for="item in navItems"
+              :key="item.id"
+              class="nav-item"
+              :class="{ 'nav-item-active': page === item.id }"
+              @click="selectPage(item.id)"
+            >
+              <span class="nav-icon" v-html="item.icon" aria-hidden="true"></span>
+              <span>{{ item.id === 'forecast' && apiKey ? '5-day forecast' : item.label }}</span>
+              <span v-if="item.id === 'forecast'" class="nav-count">{{ forecast.length }}</span>
+            </button>
+          </nav>
+
+          <div class="sidebar-divider"></div>
+          <div class="sidebar-section-heading">
+            <span class="sidebar-label">FAVORITE PLACES</span>
+            <button class="tiny-add-button" aria-label="Add current city to favorites" title="Add current city" @click="toggleFavorite">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
+          </div>
+          <div class="favorite-list">
+            <button
+              v-for="place in favorites"
+              :key="place.name"
+              class="favorite-item"
+              :class="{ 'favorite-active': city.name === place.name }"
+              @click="searchCity(place.name)"
+            >
+              <span class="favorite-dot" :class="place.dot"></span>
+              <span class="favorite-name">{{ place.name }}</span>
+              <span class="favorite-temp">{{ place.temp }}°</span>
+            </button>
+          </div>
+
+          <div class="sidebar-spacer"></div>
+          <div class="sidebar-tip">
+            <div class="tip-sun" aria-hidden="true">☀</div>
+            <p class="tip-title">A little sunshine</p>
+            <p class="tip-copy">It's a good day to get outside and enjoy the fresh air.</p>
+            <button @click="searchCity('San Diego')">Explore San Diego <span aria-hidden="true">↗</span></button>
+          </div>
+          <button class="profile-button" @click="selectPage('settings')">
+            <span class="profile-avatar">S</span>
+            <span class="profile-details"><strong>My dashboard</strong><small>Personal weather</small></span>
+            <span class="profile-more" aria-hidden="true">···</span>
+          </button>
+        </aside>
+
+        <div v-if="menuOpen" class="mobile-scrim" @click="menuOpen = false"></div>
+
+        <main class="main-content">
+          <header class="topbar">
+            <button class="mobile-menu-button" aria-label="Open menu" @click="menuOpen = !menuOpen">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
+            <div class="breadcrumb"><span>Weather</span><span class="breadcrumb-slash">/</span><strong>{{ pageTitle }}</strong></div>
+            <div class="topbar-actions">
+              <form class="search-form" @submit.prevent="searchCity(searchQuery)">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7" /><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+                <input v-model="searchQuery" type="search" placeholder="Search any city..." aria-label="Search any city" />
+                <button type="submit" :disabled="loading" aria-label="Search city">
+                  <span v-if="loading" class="button-spinner"></span>
+                  <span v-else>Search</span>
+                </button>
+              </form>
+              <button class="unit-toggle" @click="toggleUnits" :aria-label="`Switch to ${units === 'c' ? 'Fahrenheit' : 'Celsius'}`">
+                <span :class="{ 'unit-selected': units === 'c' }">°C</span><span class="unit-toggle-divider"></span><span :class="{ 'unit-selected': units === 'f' }">°F</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="page-content">
+            <div v-if="errorMessage" class="error-banner" role="alert">
+              <span>{{ errorMessage }}</span>
+              <button @click="errorMessage = ''" aria-label="Dismiss error">×</button>
+            </div>
+
+            <section v-if="page === 'settings'" class="settings-page">
+              <div class="section-eyebrow">PERSONALIZE YOUR EXPERIENCE</div>
+              <h1 class="page-heading">Settings<span class="heading-dot">.</span></h1>
+              <p class="page-subtitle">Make Skyline feel a little more like yours.</p>
+              <div class="settings-card">
+                <div class="settings-card-icon">⌘</div>
+                <div class="settings-card-copy">
+                  <h2>Weather API key</h2>
+                  <p>Add an OpenWeather API key to use your own weather data provider. Without a key, Skyline uses Open-Meteo for live weather—no signup required.</p>
+                  <label class="input-label" for="api-key">OpenWeather API key</label>
+                  <div class="api-key-field">
+                    <input id="api-key" v-model="apiKeyInput" :type="showApiKey ? 'text' : 'password'" placeholder="Paste your API key here" autocomplete="off" />
+                    <button class="show-key-button" @click="showApiKey = !showApiKey">{{ showApiKey ? 'Hide' : 'Show' }}</button>
+                  </div>
+                  <div class="settings-actions">
+                    <button class="primary-button" @click="saveApiKey">Save API key</button>
+                    <button v-if="apiKey" class="text-button" @click="removeApiKey">Remove key</button>
+                    <span v-if="settingsNotice" class="settings-notice">{{ settingsNotice }}</span>
+                  </div>
+                  <p class="key-note"><span aria-hidden="true">🔒</span> Your key stays in this browser and is only sent to OpenWeather.</p>
+                </div>
+              </div>
+              <div class="settings-card preference-card">
+                <div class="settings-card-icon">☼</div>
+                <div class="settings-card-copy preference-row">
+                  <div><h2>Temperature units</h2><p>Choose how temperatures are displayed across your dashboard.</p></div>
+                  <div class="unit-toggle settings-unit-toggle" role="group" aria-label="Temperature units">
+                    <button :class="{ 'unit-selected': units === 'c' }" @click="units = 'c'">°C</button>
+                    <button :class="{ 'unit-selected': units === 'f' }" @click="units = 'f'">°F</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <template v-else>
+              <section class="welcome-row">
+                <div>
+                  <div class="section-eyebrow">{{ todayLabel }}</div>
+                  <h1 class="page-heading">{{ page === 'saved' ? 'Your places' : page === 'forecast' ? 'The week ahead' : 'Good morning' }}<span class="heading-dot">.</span></h1>
+                  <p class="page-subtitle">{{ page === 'saved' ? 'A little weather check-in for all your favorite places.' : page === 'forecast' ? 'A little look at what the skies have planned.' : 'Here’s what the sky has in store for you today.' }}</p>
+                </div>
+                <button class="location-button" @click="useMyLocation" :disabled="loading">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11s-8-6-8-11a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.6" /><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.6" /></svg>
+                  Use my location
+                </button>
+              </section>
+
+              <section class="weather-layout">
+                <article class="current-weather-card">
+                  <div class="current-card-top">
+                    <div class="city-details">
+                      <div class="city-name-row">
+                        <h2>{{ city.name }}</h2>
+                        <button class="favorite-star" :class="{ 'is-favorite': isFavorite }" :aria-label="isFavorite ? 'Remove from favorites' : 'Add to favorites'" @click="toggleFavorite">{{ isFavorite ? '★' : '☆' }}</button>
+                      </div>
+                      <p>{{ city.region }}<span class="location-separator">·</span>{{ city.country }}</p>
+                    </div>
+                    <span class="live-pill"><span></span> LIVE</span>
+                  </div>
+                  <div class="current-weather-main">
+                    <div class="temperature-block">
+                      <div class="temperature">{{ displayTemp(city.temperature) }}<span>°</span></div>
+                      <div class="condition">{{ city.description }}</div>
+                      <div class="feels-like">Feels like {{ displayTemp(city.feelsLike) }}° <span>·</span> H: {{ displayTemp(city.high) }}° L: {{ displayTemp(city.low) }}°</div>
+                    </div>
+                    <div class="weather-illustration" aria-label="Weather icon">
+                      <div class="sun-halo"></div>
+                      <div class="sun-core"></div>
+                      <div class="cloud cloud-back"></div>
+                      <div class="cloud cloud-front"></div>
+                    </div>
+                  </div>
+                  <div class="current-card-footer">
+                    <span><span class="footer-weather-icon">☀</span> {{ city.dayNote }}</span>
+                    <span class="updated-label">Updated just now</span>
+                  </div>
+                </article>
+
+                <article class="conditions-card">
+                  <div class="card-heading-row"><div><div class="section-eyebrow">RIGHT NOW</div><h2>Today's conditions</h2></div><span class="conditions-sparkle">✳</span></div>
+                  <div class="condition-grid">
+                    <div class="condition-stat"><span class="stat-icon humidity-icon">◉</span><div><span class="stat-label">Humidity</span><strong>{{ city.humidity }}<small>%</small></strong></div><span class="stat-footnote">Feels {{ city.humidityNote }}</span></div>
+                    <div class="condition-stat"><span class="stat-icon wind-icon">〰</span><div><span class="stat-label">Wind speed</span><strong>{{ city.wind }}<small> km/h</small></strong></div><span class="stat-footnote">{{ city.windDirection }} breeze</span></div>
+                    <div class="condition-stat"><span class="stat-icon uv-icon">☼</span><div><span class="stat-label">UV index</span><strong>{{ city.uv === null ? '—' : city.uv }}<small v-if="city.uv !== null"> / 11</small></strong></div><span class="stat-footnote">{{ city.uvLabel }}</span></div>
+                    <div class="condition-stat"><span class="stat-icon rain-icon">♧</span><div><span class="stat-label">Chance of rain</span><strong>{{ city.rain }}<small>%</small></strong></div><span class="stat-footnote">{{ city.rainNote }}</span></div>
+                  </div>
+                </article>
+              </section>
+
+              <section class="lower-grid">
+                <article class="forecast-card">
+                  <div class="card-heading-row forecast-heading">
+                    <div><div class="section-eyebrow">{{ page === 'forecast' ? `YOUR ${forecast.length}-DAY FORECAST` : 'LOOKING AHEAD' }}</div><h2>{{ forecastTitle }}</h2></div>
+                    <button class="subtle-link" @click="selectPage('forecast')">See full forecast <span>→</span></button>
+                  </div>
+                  <div class="forecast-list">
+                    <div v-for="(day, index) in forecast" :key="day.name" class="forecast-row">
+                      <span class="forecast-day">{{ index === 0 ? 'Today' : day.name }}</span>
+                      <span class="forecast-emoji" :aria-label="day.description">{{ day.icon }}</span>
+                      <span class="forecast-description">{{ day.description }}</span>
+                      <div class="forecast-range">
+                        <span class="forecast-low">{{ displayTemp(day.low) }}°</span>
+                        <div class="range-track"><span :style="{ left: `${day.offset}%`, width: `${day.range}%` }"></span></div>
+                        <span class="forecast-high">{{ displayTemp(day.high) }}°</span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+                <article class="sun-card">
+                  <div class="card-heading-row"><div><div class="section-eyebrow">THE GOLDEN HOURS</div><h2>Sunrise & sunset</h2></div><span class="sun-card-icon">◒</span></div>
+                  <div class="sun-visual">
+                    <div class="sun-arc"></div><div class="sun-path"></div><div class="sun-point"></div>
+                    <span class="sun-horizon-left">6 AM</span><span class="sun-horizon-right">6 PM</span>
+                  </div>
+                  <div class="sun-times">
+                    <div><span class="sun-time-icon sunrise-icon">↗</span><span class="sun-time-label">Sunrise</span><strong>{{ city.sunrise }}</strong></div>
+                    <div><span class="sun-time-icon sunset-icon">↘</span><span class="sun-time-label">Sunset</span><strong>{{ city.sunset }}</strong></div>
+                  </div>
+                  <div class="daylight-note"><span>☼</span> {{ city.daylight }} hours of daylight today</div>
+                </article>
+              </section>
+
+              <footer class="dashboard-footer"><span>Made for brighter days <span class="footer-heart">♥</span></span><span>Weather data {{ apiKey ? 'by OpenWeather' : 'by Open-Meteo' }}</span></footer>
+            </template>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="index.js"></script>
+  </body>
+</html>
